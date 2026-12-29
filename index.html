@@ -2517,6 +2517,16 @@ var state = { features: [], filtered: [], markers: [], activeId: null, visibleCo
 var map, markerLayer;
 
 // Amtliche Karten statt Google/OSM: basemap.de und Luftbild (DOP20) Niedersachsen
+// Kacheln aus dem Repo (tiles/) nutzen, sonst vom amtlichen Dienst laden
+var lokaleKacheln = new Set();
+function nutzeLokaleKacheln(layer, name, endung){
+  var online = layer.getTileUrl;
+  layer.getTileUrl = function(c){
+    var k = name + '/' + c.z + '/' + c.x + '/' + c.y;
+    return lokaleKacheln.has(k) ? 'tiles/' + k + endung : online.call(this, c);
+  };
+}
+
 function initMap(){
   map = L.map('map', {zoomControl:false, attributionControl:true}).setView([52.3759, 9.7320], 12);
   markerLayer = L.layerGroup().addTo(map);
@@ -2531,6 +2541,13 @@ function initMap(){
     layers: 'ni_dop20', format: 'image/jpeg', maxZoom: 20,
     attribution: '&copy; LGLN (' + jahr + '), CC BY 4.0'
   });
+  nutzeLokaleKacheln(karte, 'karte', '.png');
+  nutzeLokaleKacheln(luftbild, 'luftbild', '.jpg');
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function(){});
+  fetch('tiles/index.json').then(function(r){ return r.ok ? r.json() : []; }).then(function(liste){
+    lokaleKacheln = new Set(liste);
+    if (lokaleKacheln.size){ karte.redraw(); luftbild.redraw(); }
+  }).catch(function(){});
   karte.addTo(map);
   L.control.layers({'Karte': karte, 'Luftbild': luftbild}, null, {position:'bottomleft', collapsed:false}).addTo(map);
 }
