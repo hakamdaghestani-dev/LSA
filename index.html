@@ -1428,15 +1428,7 @@ body.sidebar-collapsed #sidebar{ display:none; }
       <div id="upload-status"></div>
       <button id="reset-to-default-btn" type="button">Lokale Speicherung aufheben &amp; zentrale Daten laden</button>
 
-      <div id="gmaps-source">
-        <div class="cloud-label">Google Maps API-Key (optional)</div>
-        <input type="text" id="gmaps-key-input" placeholder="AIza…" autocomplete="off">
-        <div class="cloud-btn-row">
-          <button id="gmaps-save-btn" type="button">Speichern &amp; aktivieren</button>
-          <button id="gmaps-clear-btn" type="button">Entfernen</button>
-        </div>
-        <div class="cloud-hint">Mit gültigem Key wird Google Maps als Kartenbasis genutzt (Seite lädt danach neu). Ohne Key bzw. bei Fehler: automatisch CARTO/OSM.</div>
-      </div>
+      
     </div>
 
     <div id="stats">
@@ -2524,110 +2516,23 @@ var PAGE_SIZE = 100;
 var state = { features: [], filtered: [], markers: [], activeId: null, visibleCount: PAGE_SIZE, selectedGeraete: new Set() };
 var map, markerLayer;
 
-// Multiple tile providers are tried in order. If the current one starts
-// failing (blocked, rate-limited, network-filtered, etc.) the map
-// automatically falls back to the next one instead of staying black.
-var TILE_PROVIDERS = [
-  {
-    url: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
-    options: {
-      subdomains: 'abcd',
-      maxZoom: 20,
-      attribution: '&copy; OpenStreetMap-Mitwirkende &copy; <a href="https://carto.com/attributions">CARTO</a>',
-      referrerPolicy: 'strict-origin-when-cross-origin'
-    }
-  },
-  {
-    url: 'https://maps.wikimedia.org/osm-intl/{z}/{x}/{y}{r}.png',
-    options: {
-      maxZoom: 19,
-      attribution: '&copy; OpenStreetMap-Mitwirkende &copy; Wikimedia',
-      referrerPolicy: 'strict-origin-when-cross-origin'
-    }
-  },
-  {
-    url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
-    options: {
-      subdomains: 'abc',
-      maxZoom: 19,
-      attribution: '&copy; OpenStreetMap-Mitwirkende',
-      referrerPolicy: 'strict-origin-when-cross-origin'
-    }
-  }
-];
-
-var activeTileLayer = null;
-function useTileProvider(index){
-  if (index >= TILE_PROVIDERS.length) return; // out of fallbacks, leave the last attempt in place
-  if (activeTileLayer) map.removeLayer(activeTileLayer);
-  var p = TILE_PROVIDERS[index];
-  var errorCount = 0;
-  activeTileLayer = L.tileLayer(p.url, p.options).addTo(map);
-  activeTileLayer.on('tileerror', function(){
-    errorCount++;
-    if (errorCount >= 6){
-      useTileProvider(index + 1);
-    }
-  });
-}
-
-var GMAPS_KEY_STORAGE = 'lsa_hannover_gmaps_key';
-var gmapsScriptLoading = false;
-
-function loadGoogleMapsScript(key){
-  return new Promise(function(resolve, reject){
-    if (window.google && window.google.maps){ resolve(); return; }
-    if (gmapsScriptLoading){
-      // Another call already kicked off loading - poll briefly for completion.
-      var tries = 0;
-      var iv = setInterval(function(){
-        tries++;
-        if (window.google && window.google.maps){ clearInterval(iv); resolve(); }
-        else if (tries > 100){ clearInterval(iv); reject(new Error('Timeout')); }
-      }, 100);
-      return;
-    }
-    gmapsScriptLoading = true;
-    window.gm_authFailure = function(){ reject(new Error('Ungültiger oder nicht autorisierter API-Key')); };
-    var s = document.createElement('script');
-    s.src = 'https://maps.googleapis.com/maps/api/js?key=' + encodeURIComponent(key);
-    s.async = true;
-    s.onerror = function(){ reject(new Error('Google Maps Skript konnte nicht geladen werden')); };
-    s.onload = function(){
-      // onload fires even for an invalid key (Google still serves JS that
-      // then calls gm_authFailure asynchronously) - give it a brief moment.
-      setTimeout(function(){
-        if (window.google && window.google.maps) resolve();
-        else reject(new Error('Google Maps nicht verfügbar'));
-      }, 300);
-    };
-    document.head.appendChild(s);
-  });
-}
-
-function tryUseGoogleMaps(key){
-  return loadGoogleMapsScript(key).then(function(){
-    if (activeTileLayer) map.removeLayer(activeTileLayer);
-    activeTileLayer = L.gridLayer.googleMutant({type: 'roadmap'}).addTo(map);
-  });
-}
-
+// Amtliche Karten statt Google/OSM: basemap.de und Luftbild (DOP20) Niedersachsen
 function initMap(){
   map = L.map('map', {zoomControl:false, attributionControl:true}).setView([52.3759, 9.7320], 12);
   markerLayer = L.layerGroup().addTo(map);
   map.on('zoomend', scheduleMarkerZoomUpdate);
 
-  var savedKey = null;
-  try{ savedKey = localStorage.getItem(GMAPS_KEY_STORAGE); }catch(e){}
-
-  if (savedKey){
-    tryUseGoogleMaps(savedKey).catch(function(err){
-      console.error('Google Maps konnte nicht geladen werden, nutze Fallback:', err);
-      useTileProvider(0);
-    });
-  } else {
-    useTileProvider(0);
-  }
+  var jahr = new Date().getFullYear();
+  var karte = L.tileLayer('https://sgx.geodatenzentrum.de/wmts_basemapde/tile/1.0.0/de_basemapde_web_raster_farbe/default/GLOBAL_WEBMERCATOR/{z}/{y}/{x}.png', {
+    maxNativeZoom: 18, maxZoom: 20,
+    attribution: '&copy; basemap.de / BKG (' + jahr + '), CC BY 4.0'
+  });
+  var luftbild = L.tileLayer.wms('https://opendata.lgln.niedersachsen.de/doorman/noauth/dop_wms', {
+    layers: 'ni_dop20', format: 'image/jpeg', maxZoom: 20,
+    attribution: '&copy; LGLN (' + jahr + '), CC BY 4.0'
+  });
+  karte.addTo(map);
+  L.control.layers({'Karte': karte, 'Luftbild': luftbild}, null, {position:'bottomleft', collapsed:false}).addTo(map);
 }
 
 function findProp(props, keyGuesses){
@@ -3575,25 +3480,7 @@ function init(){
   });
 
   (function(){
-    var gmapsInput = document.getElementById('gmaps-key-input');
-    try{
-      var savedKey = localStorage.getItem(GMAPS_KEY_STORAGE);
-      if (savedKey) gmapsInput.value = savedKey;
-    }catch(e){}
-
-    document.getElementById('gmaps-save-btn').addEventListener('click', function(){
-      var key = gmapsInput.value.trim();
-      if (!key){ setStatus('Bitte zuerst einen API-Key eintragen.', 'err'); return; }
-      try{ localStorage.setItem(GMAPS_KEY_STORAGE, key); }catch(e){}
-      setStatus('Key gespeichert. Lade Seite neu, um Google Maps zu aktivieren …', 'ok');
-      setTimeout(function(){ location.reload(); }, 700);
-    });
-    document.getElementById('gmaps-clear-btn').addEventListener('click', function(){
-      try{ localStorage.removeItem(GMAPS_KEY_STORAGE); }catch(e){}
-      gmapsInput.value = '';
-      setStatus('Key entfernt. Lade Seite neu …', 'ok');
-      setTimeout(function(){ location.reload(); }, 700);
-    });
+    
   })();
 
   var collapseBtn = document.getElementById('sidebar-collapse-btn');
