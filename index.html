@@ -3331,10 +3331,7 @@ function setupSwipeGestures(){
     var collapsed = document.body.classList.contains('sidebar-collapsed');
 
     if (dt < 700 && Math.abs(dx) > THRESHOLD && Math.abs(dx) > Math.abs(dy) * 1.5){
-      if (dx > 0 && collapsed && startX < window.innerWidth * 0.35){
-        // swipe right, starting on the left portion of the screen -> open sidebar
-        expandSidebar();
-      } else if (dx < 0 && !collapsed){
+      if (dx < 0 && !collapsed){
         // swipe left while the sidebar is open -> close it
         collapseSidebar();
       }
@@ -3478,10 +3475,6 @@ function init(){
     setStatus('Lade zentrale Daten neu …', 'busy');
     loadCentralData(loadFeaturesIntoApp, true);
   });
-
-  (function(){
-    
-  })();
 
   var collapseBtn = document.getElementById('sidebar-collapse-btn');
   var openBtn = document.getElementById('sidebar-open-btn');
